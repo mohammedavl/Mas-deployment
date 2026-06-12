@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAS Deployment Guide – Multi-Node</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #060b14; --bg2: #0c1524; --bg3: #111d30;
+    --border: rgba(99,179,255,0.12);
+    --text: #c8d8f0; --muted: #5a7a9a; --white: #e8f2ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; font-size: 15px; line-height: 1.7; min-height: 100vh; }
+
+  /* HERO */
+  .hero { position:relative; overflow:hidden; padding:80px 24px 60px; text-align:center;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(59,130,246,0.13) 0%, transparent 70%); }
+  .hero::before { content:''; position:absolute; inset:0;
+    background:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='rgba(59,130,246,0.06)' stroke-width='0.5'%3E%3Cpath d='M0 30h60M30 0v60'/%3E%3C/g%3E%3C/svg%3E");
+    pointer-events:none; }
+  .hero-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(59,130,246,0.1); border:1px solid rgba(59,130,246,0.25); border-radius:20px; padding:6px 16px; font-size:12px; font-weight:500; color:#93c5fd; letter-spacing:.08em; text-transform:uppercase; margin-bottom:24px; }
+  .hero-badge span { width:6px; height:6px; border-radius:50%; background:#3b82f6; animation:blink 2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .hero h1 { font-size:clamp(28px,5vw,52px); font-weight:700; color:var(--white); line-height:1.15; margin-bottom:16px; letter-spacing:-0.02em; }
+  .hero h1 em { font-style:normal; background:linear-gradient(135deg,#3b82f6,#8b5cf6,#ec4899); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .hero p { max-width:580px; margin:0 auto 32px; color:var(--muted); font-size:16px; }
+  .hero-stats { display:flex; justify-content:center; gap:32px; flex-wrap:wrap; }
+  .stat { text-align:center; }
+  .stat-val { display:block; font-size:26px; font-weight:700; color:var(--white); }
+  .stat-label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; }
+
+  /* STORAGE PICKER BANNER */
+  .storage-banner {
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 24px;
+  }
+  .storage-banner-inner {
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .storage-banner-inner h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 14px;
+  }
+  .storage-toggle {
+    display: flex;
+    gap: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    width: fit-content;
+    margin-bottom: 16px;
+  }
+  .storage-btn {
+    padding: 10px 28px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    transition: background .2s, color .2s;
+    font-family: 'Inter', sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .storage-btn.active-nfs { background: rgba(16,185,129,0.15); color: #10b981; }
+  .storage-btn.active-odf { background: rgba(139,92,246,0.15); color: #a78bfa; }
+  .storage-btn .dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .storage-btn .dot-nfs { background:#10b981; }
+  .storage-btn .dot-odf { background:#a78bfa; }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  @media(max-width:600px){ .compare-grid{ grid-template-columns:1fr; } }
+  .compare-card {
+    border-radius: 10px;
+    padding: 14px 16px;
+    border: 1px solid;
+    transition: opacity .25s, border-color .25s;
+  }
+  .compare-card.nfs-card { background:rgba(16,185,129,0.06); border-color:rgba(16,185,129,0.25); }
+  .compare-card.odf-card { background:rgba(139,92,246,0.06); border-color:rgba(139,92,246,0.25); }
+  .compare-card.dimmed { opacity: 0.35; }
+  .compare-card h4 { font-size:13px; font-weight:700; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .compare-card h4 .tag { font-size:10px; font-weight:600; padding:2px 8px; border-radius:20px; }
+  .nfs-tag { background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); }
+  .odf-tag { background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); }
+  .compare-card ul { list-style:none; padding:0; }
+  .compare-card ul li { font-size:12.5px; color:var(--text); padding:3px 0; display:flex; align-items:flex-start; gap:7px; }
+  .compare-card ul li::before { flex-shrink:0; margin-top:2px; font-size:11px; }
+  .nfs-card ul li::before { content:'✓'; color:#10b981; }
+  .odf-card ul li::before { content:'✓'; color:#a78bfa; }
+  .compare-card .warn { font-size:11.5px; color:var(--muted); margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.06); }
+
+  /* PROGRESS */
+  .progress-wrap { background:var(--bg2); border-bottom:1px solid var(--border); padding:16px 24px; position:sticky; top:0; z-index:100; }
+  .progress-inner { max-width:900px; margin:0 auto; display:flex; align-items:center; gap:12px; }
+  .progress-label { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .progress-track { flex:1; height:4px; background:var(--bg3); border-radius:2px; overflow:hidden; }
+  .progress-fill { height:100%; background:linear-gradient(90deg,#3b82f6,#8b5cf6); border-radius:2px; width:0%; transition:width .4s ease; }
+  .progress-count { font-size:12px; color:var(--muted); white-space:nowrap; font-family:'JetBrains Mono',monospace; }
+  .storage-mode-pill { font-size:11px; font-weight:600; padding:3px 10px; border-radius:20px; white-space:nowrap; transition:background .2s, color .2s; }
+  .storage-mode-pill.nfs { background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); }
+  .storage-mode-pill.odf { background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); }
+
+  /* TIMELINE */
+  .timeline { max-width:900px; margin:0 auto; padding:48px 24px 80px; position:relative; }
+  .timeline::before { content:''; position:absolute; left:44px; top:48px; bottom:80px; width:2px;
+    background:linear-gradient(180deg,transparent 0%,rgba(59,130,246,0.3) 5%,rgba(59,130,246,0.3) 95%,transparent 100%); }
+
+  /* STEP */
+  .step { display:flex; gap:20px; margin-bottom:16px; position:relative; }
+  .step-marker { flex-shrink:0; width:46px; height:46px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:var(--white); position:relative; z-index:2; cursor:pointer; transition:transform .2s; border:1px solid rgba(255,255,255,0.1); }
+  .step.done .step-marker::after { content:'✓'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:18px; border-radius:12px; background:inherit; }
+  .step-body { flex:1; min-width:0; }
+  .step-card { background:var(--bg2); border:1px solid var(--border); border-radius:14px; overflow:hidden; transition:border-color .2s,box-shadow .2s; cursor:pointer; }
+  .step-card:hover { border-color:rgba(99,179,255,0.25); box-shadow:0 4px 24px rgba(0,0,0,0.3); }
+  .step.active .step-card { box-shadow:0 0 0 1px var(--accent),0 8px 32px rgba(0,0,0,0.4); }
+  .step-header { display:flex; align-items:center; gap:12px; padding:16px 20px; user-select:none; }
+  .step-icon { font-size:20px; flex-shrink:0; }
+  .step-title-wrap { flex:1; min-width:0; }
+  .step-num { font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; opacity:.5; margin-bottom:2px; }
+  .step-title { font-size:16px; font-weight:600; color:var(--white); }
+  .step-subtitle { font-size:12px; color:var(--muted); margin-top:2px; }
+  .step-meta { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .badge { font-size:10px; font-weight:600; padding:3px 9px; border-radius:20px; text-transform:uppercase; letter-spacing:.06em; border:1px solid transparent; }
+  .time-badge { font-size:11px; color:var(--muted); font-family:'JetBrains Mono',monospace; }
+  .chevron { color:var(--muted); transition:transform .25s; font-size:18px; line-height:1; }
+  .step.active .chevron { transform:rotate(180deg); }
+
+  /* STORAGE SWAP BADGE on step card */
+  .storage-swap-badge { display:inline-flex; align-items:center; gap:5px; font-size:10px; font-weight:600; padding:2px 8px; border-radius:20px; text-transform:uppercase; }
+  .swap-nfs { background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); }
+  .swap-odf { background:rgba(167,139,250,0.15); color:#a78bfa; border:1px solid rgba(167,139,250,0.3); }
+
+  /* EXPANDED */
+  .step-content { max-height:0; overflow:hidden; transition:max-height .4s cubic-bezier(0.4,0,0.2,1); }
+  .step.active .step-content { max-height:5000px; }
+  .step-inner { padding:0 20px 20px; border-top:1px solid var(--border); }
+
+  /* tab switcher inside storage steps */
+  .tab-bar { display:flex; gap:0; border-radius:8px; overflow:hidden; border:1px solid var(--border); width:fit-content; margin:16px 0 12px; }
+  .tab-btn { padding:7px 18px; font-size:12px; font-weight:600; cursor:pointer; border:none; background:transparent; color:var(--muted); font-family:'Inter',sans-serif; transition:background .15s,color .15s; }
+  .tab-btn.tab-active-nfs { background:rgba(16,185,129,0.15); color:#10b981; }
+  .tab-btn.tab-active-odf { background:rgba(167,139,250,0.15); color:#a78bfa; }
+  .tab-panel { display:none; }
+  .tab-panel.tab-show { display:block; }
+
+  .content-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:4px; }
+  @media(max-width:640px){ .content-grid{ grid-template-columns:1fr; } }
+  .info-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .info-card h4 { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .info-card ul { list-style:none; padding:0; }
+  .info-card ul li { font-size:13px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.04); display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+  .info-card ul li:last-child { border-bottom:none; }
+  .info-card ul li::before { content:'▸'; color:var(--accent); flex-shrink:0; margin-top:1px; }
+  .code-block { background:#030712; border:1px solid rgba(99,179,255,0.08); border-left:3px solid var(--accent); border-radius:8px; padding:14px 16px; margin-top:12px; font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.75; color:#a5d8ff; overflow-x:auto; white-space:pre; position:relative; }
+  .code-block .comment { color:#4a6580; }
+  .code-block .cmd { color:#7dd3fc; }
+  .code-block .flag { color:#a78bfa; }
+  .code-block .val { color:#6ee7b7; }
+  .copy-btn { position:absolute; top:8px; right:8px; background:rgba(255,255,255,0.05); border:1px solid var(--border); border-radius:6px; color:var(--muted); font-size:11px; padding:3px 8px; cursor:pointer; font-family:'Inter',sans-serif; transition:background .15s,color .15s; }
+  .copy-btn:hover { background:rgba(255,255,255,0.1); color:var(--white); }
+  .desc-text { font-size:14px; color:var(--muted); margin-top:14px; line-height:1.7; padding:12px 16px; background:var(--bg3); border-radius:8px; border-left:3px solid var(--accent); }
+  .done-btn { margin-top:16px; padding:9px 20px; border-radius:8px; border:1px solid var(--accent); background:transparent; color:var(--accent); font-size:13px; font-weight:600; cursor:pointer; transition:background .15s,color .15s; font-family:'Inter',sans-serif; }
+  .done-btn:hover { background:var(--accent); color:var(--bg); }
+  .step.done .done-btn { background:var(--accent); color:var(--bg); }
+
+  .footer { text-align:center; padding:40px 24px; color:var(--muted); font-size:13px; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-badge"><span></span>IBM MAS Multi-Node Deployment</div>
+  <h1>Deploy <em>Maximo Application Suite</em><br>Step by Step</h1>
+  <p>A complete 14-step guide from bare metal to a fully running MAS with Maximo Manage, LDAP, and validation. Choose NFS or ODF for storage.</p>
+  <div class="hero-stats">
+    <div class="stat"><span class="stat-val">14</span><span class="stat-label">Steps</span></div>
+    <div class="stat"><span class="stat-val">256 GB</span><span class="stat-label">RAM</span></div>
+    <div class="stat"><span class="stat-val">1 TB</span><span class="stat-label">Storage</span></div>
+    <div class="stat"><span class="stat-val">~12–16 hrs</span><span class="stat-label">Total Time</span></div>
+  </div>
+</div>
+
+<!-- ── STORAGE PICKER ── -->
+<div class="storage-banner">
+  <div class="storage-banner-inner">
+    <h3>Step 5 &amp; 7 — Choose your storage backend</h3>
+    <div class="storage-toggle">
+      <button class="storage-btn active-nfs" id="btn-nfs" onclick="setStorage('nfs')">
+        <span class="dot dot-nfs"></span> NFS (Simple)
+      </button>
+      <button class="storage-btn" id="btn-odf" onclick="setStorage('odf')">
+        <span class="dot dot-odf"></span> ODF (Enterprise)
+      </button>
+    </div>
+    <div class="compare-grid">
+      <div class="compare-card nfs-card" id="card-nfs">
+        <h4 style="color:#10b981">💾 NFS — Network File System <span class="tag nfs-tag">Simpler</span></h4>
+        <ul>
+          <li>Dedicated server with large disk, Linux nfs-utils</li>
+          <li>Easy to set up — 30 min end to end</li>
+          <li>Works well for dev / test / small production</li>
+          <li>Supports RWX (ReadWriteMany) natively</li>
+          <li>Low resource overhead — no extra worker nodes needed</li>
+          <li>NFS subdir external provisioner for dynamic PVCs</li>
+        </ul>
+        <div class="warn">⚠ Single point of failure unless NFS server is HA. Not recommended for large-scale production without HA NFS (e.g. NetApp, GlusterFS).</div>
+      </div>
+      <div class="compare-card odf-card" id="card-odf">
+        <h4 style="color:#a78bfa">🔷 ODF — OpenShift Data Foundation <span class="tag odf-tag">Enterprise</span></h4>
+        <ul>
+          <li>Ceph-based: block (RBD), file (CephFS), object (RGW)</li>
+          <li>Runs inside OpenShift — no separate storage server</li>
+          <li>Built-in HA — 3-way replication across worker nodes</li>
+          <li>IBM recommended for MAS production deployments</li>
+          <li>Provides RWO + RWX + S3-compatible object storage</li>
+          <li>Requires 3 dedicated worker nodes with raw block devices</li>
+        </ul>
+        <div class="warn">⚠ Requires minimum 3 worker nodes with unformatted disks. Each ODF node needs ≥16 vCPU, 64 GB RAM, 500 GB raw disk.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── PROGRESS ── -->
+<div class="progress-wrap">
+  <div class="progress-inner">
+    <span class="progress-label">Progress</span>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="progress-count" id="progressCount">0 / 14 done</span>
+    <span class="storage-mode-pill nfs" id="storagePill">Storage: NFS</span>
+  </div>
+</div>
+
+<div class="timeline" id="timeline"></div>
+
+<div class="footer">MAS Multi-Node Deployment Guide &nbsp;·&nbsp; Click a step to expand &nbsp;·&nbsp; Mark steps done as you go</div>
+
+<script>
+// ─── Storage mode ───────────────────────────────────────────
+let storageMode = localStorage.getItem('mas-storage') || 'nfs';
+
+function setStorage(mode) {
+  storageMode = mode;
+  localStorage.setItem('mas-storage', mode);
+  document.getElementById('btn-nfs').className = 'storage-btn' + (mode==='nfs' ? ' active-nfs' : '');
+  document.getElementById('btn-odf').className = 'storage-btn' + (mode==='odf' ? ' active-odf' : '');
+  document.getElementById('card-nfs').classList.toggle('dimmed', mode!=='nfs');
+  document.getElementById('card-odf').classList.toggle('dimmed', mode!=='odf');
+  const pill = document.getElementById('storagePill');
+  pill.textContent = 'Storage: ' + (mode==='nfs' ? 'NFS' : 'ODF');
+  pill.className = 'storage-mode-pill ' + mode;
+  // update storage steps
+  document.querySelectorAll('.storage-step').forEach(el => {
+    const id = parseInt(el.dataset.id);
+    refreshStorageStep(el, id);
+  });
+}
+
+function refreshStorageStep(el, id) {
+  const s = steps[id];
+  // update subtitle on header
+  const sub = el.querySelector('.step-subtitle');
+  if (sub) sub.textContent = storageMode==='nfs' ? s.subtitle_nfs : s.subtitle_odf;
+  // update swap badge
+  const sb = el.querySelector('.storage-swap-badge');
+  if (sb) { sb.textContent = storageMode==='nfs' ? 'NFS' : 'ODF'; sb.className = 'storage-swap-badge ' + (storageMode==='nfs' ? 'swap-nfs' : 'swap-odf'); }
+  // switch tab panels
+  const nfsPanel = el.querySelector('.tab-panel-nfs');
+  const odfPanel = el.querySelector('.tab-panel-odf');
+  const nfsBtn = el.querySelector('.tab-btn-nfs');
+  const odfBtn = el.querySelector('.tab-btn-odf');
+  if (!nfsPanel) return;
+  nfsPanel.classList.toggle('tab-show', storageMode==='nfs');
+  odfPanel.classList.toggle('tab-show', storageMode==='odf');
+  if (nfsBtn) nfsBtn.className = 'tab-btn tab-btn-nfs' + (storageMode==='nfs' ? ' tab-active-nfs' : '');
+  if (odfBtn) odfBtn.className = 'tab-btn tab-btn-odf' + (storageMode==='odf' ? ' tab-active-odf' : '');
+}
+
+// ─── Steps data ──────────────────────────────────────────────
+const steps = [
+  {
+    color:"#f97316", icon:"🖥️", title:"Hardware Preparation", time:"30 min", badge:"Foundation",
+    badgeBg:"rgba(249,115,22,0.15)", badgeBorder:"rgba(249,115,22,0.4)",
+    desc:"Verify and prepare all physical or virtual servers. Getting hardware right prevents every headache that follows.",
+    what:["1× Bastion: 4 vCPU, 16 GB RAM, 200 GB disk","3× Masters: 8 vCPU, 32 GB RAM, 200 GB disk each","3× Workers: 16 vCPU, 64 GB RAM, 300 GB disk each","NFS node (if NFS): 8 vCPU, 16 GB RAM, 1 TB disk","ODF workers (if ODF): add 500 GB raw block disk to each worker","All nodes on same L2 network / VLAN","BIOS: VT-x on, Secure Boot OFF, IPMI accessible"],
+    checks:["All nodes ping each other","Disks are clean (no partitions)","BIOS time is correct","IPMI/BMC credentials noted"],
+    code:`<span class="comment"># Quick hardware check on each node after OS install</span>
+<span class="cmd">lscpu</span> | grep -E "CPU|Core|Thread"
+<span class="cmd">free</span> <span class="flag">-h</span>
+<span class="cmd">lsblk</span>
+<span class="cmd">ip</span> addr show
+<span class="cmd">ping</span> <span class="flag">-c 3</span> <span class="val">&lt;gateway-ip&gt;</span>`
+  },
+  {
+    color:"#ef4444", icon:"🐧", title:"Install RHEL 9 on All Nodes", time:"1–2 hrs", badge:"OS",
+    badgeBg:"rgba(239,68,68,0.15)", badgeBorder:"rgba(239,68,68,0.4)",
+    desc:"Install Red Hat Enterprise Linux 9 on every node. Use identical configuration everywhere for consistency.",
+    what:["Download RHEL 9 ISO from Red Hat Customer Portal","Minimal install for all server nodes","Register each node with subscription-manager","Enable baseos + appstream repos","dnf update -y on all nodes","Install base tools: curl wget git vim jq tar net-tools","Disable swap on ALL nodes — mandatory for OpenShift"],
+    checks:["All nodes can SSH to each other by IP","subscription-manager status = Current","SELinux enforcing (do not disable)","Firewalld is running"],
+    code:`<span class="comment"># Run on EVERY node after OS install</span>
+<span class="cmd">subscription-manager</span> register <span class="flag">--username</span>=<span class="val">YOU</span> <span class="flag">--password</span>=<span class="val">PASS</span>
+<span class="cmd">subscription-manager</span> attach <span class="flag">--auto</span>
+<span class="cmd">subscription-manager</span> repos \
+  <span class="flag">--enable</span>=rhel-9-for-x86_64-baseos-rpms \
+  <span class="flag">--enable</span>=rhel-9-for-x86_64-appstream-rpms
+<span class="cmd">dnf</span> update <span class="flag">-y</span>
+<span class="cmd">dnf</span> install <span class="flag">-y</span> bash-completion curl wget git vim jq tar \
+  bind-utils net-tools nfs-utils chrony
+
+<span class="comment"># Disable swap on ALL nodes (mandatory for OpenShift)</span>
+<span class="cmd">swapoff</span> <span class="flag">-a</span>
+<span class="cmd">sed</span> <span class="flag">-i</span> <span class="val">'/swap/d'</span> /etc/fstab`
+  },
+  {
+    color:"#3b82f6", icon:"🌐", title:"Configure Network & DNS", time:"45 min", badge:"Network",
+    badgeBg:"rgba(59,130,246,0.15)", badgeBorder:"rgba(59,130,246,0.4)",
+    desc:"Assign static IPs, configure DNS with proper A records and wildcard entry for OpenShift apps, synchronize clocks.",
+    what:["Static IPs on every node — no DHCP for servers","FQDN hostnames: master1.ocp.example.com etc.","DNS A record: api.ocp.example.com → LB/VIP","Wildcard DNS: *.apps.ocp.example.com → Ingress VIP","DNS A records for all node FQDNs","NTP: configure chrony on all nodes"],
+    checks:["nslookup api.ocp.example.com returns correct IP","nslookup test.apps.ocp.example.com works","chronyc tracking shows synced time everywhere","All nodes resolve each other by FQDN"],
+    code:`<span class="comment"># Set static IP (repeat for each node)</span>
+<span class="cmd">nmcli</span> con mod ens3 ipv4.method manual \
+  ipv4.addresses <span class="val">192.168.1.10/24</span> \
+  ipv4.gateway   <span class="val">192.168.1.1</span> \
+  ipv4.dns       <span class="val">"192.168.1.5"</span>
+<span class="cmd">nmcli</span> con up ens3
+<span class="cmd">hostnamectl</span> set-hostname master1.ocp.example.com
+
+<span class="comment"># Configure NTP</span>
+<span class="cmd">echo</span> <span class="val">"server 192.168.1.1 iburst"</span> >> /etc/chrony.conf
+<span class="cmd">systemctl</span> enable <span class="flag">--now</span> chronyd
+<span class="cmd">chronyc</span> tracking`
+  },
+  {
+    color:"#8b5cf6", icon:"🏰", title:"Configure Bastion Server", time:"30 min", badge:"Infra",
+    badgeBg:"rgba(139,92,246,0.15)", badgeBorder:"rgba(139,92,246,0.4)",
+    desc:"The bastion is your control plane. It runs the OpenShift installer, holds CLI tools, and provides a jump host for all cluster operations.",
+    what:["Install oc, kubectl, openshift-install CLI tools","Set up SSH keys — bastion passwordless SSH to all nodes","Install Helm 3 for operator deployments","Install podman / skopeo for image operations","Add all node IPs + FQDNs to /etc/hosts","Open firewall ports: 6443, 22623, 80, 443"],
+    checks:["oc version returns client version","ssh root@master1 works without password","helm version shows v3.x.x","All node IPs in /etc/hosts"],
+    code:`<span class="comment"># Download OpenShift CLI tools on bastion</span>
+<span class="cmd">curl</span> <span class="flag">-LO</span> https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-linux.tar.gz
+<span class="cmd">tar</span> <span class="flag">-xzf</span> openshift-client-linux.tar.gz <span class="flag">-C</span> /usr/local/bin/
+<span class="cmd">curl</span> <span class="flag">-LO</span> https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-install-linux.tar.gz
+<span class="cmd">tar</span> <span class="flag">-xzf</span> openshift-install-linux.tar.gz <span class="flag">-C</span> /usr/local/bin/
+
+<span class="comment"># Install Helm 3</span>
+<span class="cmd">curl</span> https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+<span class="comment"># Passwordless SSH to all nodes</span>
+<span class="cmd">ssh-keygen</span> <span class="flag">-t</span> ed25519 <span class="flag">-f</span> ~/.ssh/ocp_rsa <span class="flag">-N</span> <span class="val">""</span>
+<span class="cmd">for</span> node in master1 master2 master3 worker1 worker2 worker3; do
+  <span class="cmd">ssh-copy-id</span> <span class="flag">-i</span> ~/.ssh/ocp_rsa.pub root@$node
+done`
+  },
+  // ─ STEP 5: STORAGE (NFS or ODF) ─
+  {
+    color:"#10b981", icon:"💾",
+    title:"Configure Storage",
+    subtitle_nfs:"NFS Server setup",
+    subtitle_odf:"ODF — OpenShift Data Foundation",
+    time:"30–60 min", badge:"Storage",
+    badgeBg:"rgba(16,185,129,0.15)", badgeBorder:"rgba(16,185,129,0.4)",
+    isStorageStep: true,
+    desc_nfs:"Set up the NFS server that provides persistent storage for all OpenShift workloads — MongoDB, Db2, MAS Core, and Maximo Manage all need PVCs.",
+    desc_odf:"Install OpenShift Data Foundation (Ceph-based) directly on your worker nodes. ODF gives you block, file, and object storage with built-in HA — IBM's recommended storage for production MAS.",
+    what_nfs:["Dedicated NFS node with 1 TB disk mounted at /nfs","Export /nfs/ocp with rw, no_root_squash options","Open firewall: nfs, mountd, rpc-bind services","Test mount from bastion and one worker node","Plan subdirs: /nfs/ocp/{mongo,db2,mas,manage}","Set no_subtree_check for performance"],
+    checks_nfs:["showmount -e &lt;nfs-ip&gt; lists /nfs/ocp","Worker can mount NFS volume","Write a test file from worker, read from NFS server","NFS service survives reboot (systemctl is-enabled)"],
+    what_odf:["3 worker nodes each need a clean, unformatted block disk (≥500 GB)","Label ODF nodes: cluster.ocs.openshift.io/openshift-storage=''","Add IBM/Red Hat ODF operator catalog","Install odf-operator via OperatorHub / Subscription","Create StorageCluster CR pointing to raw block devices","Wait for ODF to deploy Ceph MON, MGR, OSD pods (~20 min)"],
+    checks_odf:["oc get storagecluster -n openshift-storage — Ready","oc get pods -n openshift-storage — all Running","StorageClasses ocs-storagecluster-ceph-rbd and cephfs exist","Ceph health shows HEALTH_OK"],
+    code_nfs:`<span class="comment"># On NFS server node</span>
+<span class="cmd">dnf</span> install <span class="flag">-y</span> nfs-utils
+<span class="cmd">systemctl</span> enable <span class="flag">--now</span> nfs-server rpcbind
+
+<span class="comment"># Prepare disk and mount</span>
+<span class="cmd">mkfs.xfs</span> /dev/sdb
+<span class="cmd">echo</span> <span class="val">"/dev/sdb /nfs xfs defaults 0 0"</span> >> /etc/fstab
+<span class="cmd">mount</span> <span class="flag">-a</span> && mkdir <span class="flag">-p</span> /nfs/ocp && chmod 777 /nfs/ocp
+
+<span class="comment"># Configure exports</span>
+<span class="cmd">echo</span> <span class="val">"/nfs/ocp *(rw,sync,no_subtree_check,no_root_squash)"</span> >> /etc/exports
+<span class="cmd">exportfs</span> <span class="flag">-rav</span>
+
+<span class="comment"># Open firewall</span>
+<span class="cmd">firewall-cmd</span> <span class="flag">--permanent</span> <span class="flag">--add-service</span>={nfs,rpc-bind,mountd}
+<span class="cmd">firewall-cmd</span> <span class="flag">--reload</span>
+
+<span class="comment"># Test from a worker node</span>
+<span class="cmd">showmount</span> <span class="flag">-e</span> <span class="val">192.168.1.20</span>`,
+    code_odf:`<span class="comment"># Label ODF worker nodes (run on bastion)</span>
+<span class="cmd">for</span> node in worker1 worker2 worker3; do
+  oc label node $node cluster.ocs.openshift.io/openshift-storage=<span class="val">""</span>
+done
+
+<span class="comment"># Install ODF operator via subscription</span>
+<span class="cmd">oc</span> new-project openshift-storage
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: odf-operator
+  namespace: openshift-storage
+spec:
+  channel: stable-4.14
+  name: odf-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+EOF
+
+<span class="comment"># Create StorageCluster (uses raw block device /dev/sdc on each worker)</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: ocs.openshift.io/v1
+kind: StorageCluster
+metadata:
+  name: ocs-storagecluster
+  namespace: openshift-storage
+spec:
+  storageDeviceSets:
+    - name: ocs-deviceset
+      count: 1
+      replica: 3
+      dataPVCTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 500Gi
+          volumeMode: Block
+          storageClassName: local-storage
+EOF
+
+<span class="comment"># Watch ODF come up (~15-20 min)</span>
+<span class="cmd">oc</span> get pods <span class="flag">-n</span> openshift-storage <span class="flag">-w</span>
+<span class="cmd">oc</span> get storagecluster <span class="flag">-n</span> openshift-storage`
+  },
+  {
+    color:"#ec4899", icon:"☸️", title:"Install OpenShift Multi-Node Cluster", time:"2–3 hrs", badge:"Core",
+    badgeBg:"rgba(236,72,153,0.15)", badgeBorder:"rgba(236,72,153,0.4)",
+    desc:"Deploy a production-grade OpenShift 4.x cluster: 3 masters + 3 workers using the IPI installer from the bastion.",
+    what:["Create install-config.yaml: cluster name, domain, pull secret","controlPlane.replicas: 3, compute[0].replicas: 3","Run openshift-install create cluster from bastion","Monitor bootstrap → master boot → worker join (~40 min each)","Approve worker CSRs once masters are ready","Wait for all cluster operators to reach Available"],
+    checks:["oc get nodes — all 6 nodes Ready","oc get co — all operators Available=True","oc get clusterversion — Completed","OpenShift console loads at https://console.apps..."],
+    code:`<span class="comment"># Create install dir and generate config</span>
+<span class="cmd">mkdir</span> ~/ocp-install && cd ~/ocp-install
+<span class="cmd">openshift-install</span> create install-config <span class="flag">--dir</span>=.
+<span class="comment"># Edit install-config.yaml: replicas, networking, pull-secret, sshKey</span>
+
+<span class="comment"># Start installation</span>
+<span class="cmd">openshift-install</span> create cluster <span class="flag">--dir</span>=. <span class="flag">--log-level</span>=info
+
+<span class="comment"># Approve pending CSRs (run 2-3x, ~30 min after bootstrap)</span>
+<span class="cmd">oc</span> get csr <span class="flag">-o</span> json \
+  | jq <span class="val">'.items[]|select(.status.conditions==null)|.metadata.name'</span> \
+  | xargs oc adm certificate approve
+
+<span class="comment"># Watch until all nodes Ready</span>
+<span class="cmd">oc</span> get nodes <span class="flag">-w</span>`
+  },
+  // ─ STEP 7: STORAGECLASS (NFS or ODF) ─
+  {
+    color:"#06b6d4", icon:"🗄️",
+    title:"Configure StorageClass",
+    subtitle_nfs:"NFS subdir external provisioner",
+    subtitle_odf:"Set ODF StorageClass as default",
+    time:"15–20 min", badge:"Storage",
+    badgeBg:"rgba(6,182,212,0.15)", badgeBorder:"rgba(6,182,212,0.4)",
+    isStorageStep: true,
+    desc_nfs:"Install the NFS subdir external provisioner so OpenShift can dynamically create PersistentVolumes on your NFS server for any workload.",
+    desc_odf:"ODF already created StorageClasses automatically. Here you set the correct default class and verify dynamic provisioning works end-to-end.",
+    what_nfs:["Deploy NFS external provisioner via Helm","Point provisioner to NFS server IP and export path","Create 'nfs-storage' StorageClass","Set nfs-storage as the cluster default StorageClass","Test: create a PVC and verify it binds in &lt;30 seconds"],
+    checks_nfs:["oc get storageclass — nfs-storage shows (default)","Test PVC reaches Bound status","Files appear in /nfs/ocp on NFS server","Helm release STATUS: deployed"],
+    what_odf:["ODF already created these StorageClasses automatically:","ocs-storagecluster-ceph-rbd (block, RWO) — use for Db2","ocs-storagecluster-cephfs (file, RWX) — use for MAS, MongoDB","ocs-storagecluster-ceph-rgw (S3 object) — optional","Set ceph-rbd as default, or pick per workload","Create test PVC for each StorageClass to verify provisioning"],
+    checks_odf:["oc get storageclass — ceph-rbd shows (default)","RWO PVC binds — for Db2","RWX PVC binds — for MAS/MongoDB","No PVC stuck in Pending state"],
+    code_nfs:`<span class="comment"># Add Helm repo and install NFS provisioner</span>
+<span class="cmd">helm</span> repo add nfs-subdir-external-provisioner \
+  https://kubernetes-sigs.github.io/nfs-subdir-external-provisioner/
+<span class="cmd">helm</span> repo update
+
+<span class="cmd">oc</span> new-project nfs-provisioner
+<span class="cmd">helm</span> install nfs-provisioner \
+  nfs-subdir-external-provisioner/nfs-subdir-external-provisioner \
+  <span class="flag">--namespace</span> nfs-provisioner \
+  <span class="flag">--set</span> nfs.server=<span class="val">192.168.1.20</span> \
+  <span class="flag">--set</span> nfs.path=<span class="val">/nfs/ocp</span> \
+  <span class="flag">--set</span> storageClass.name=<span class="val">nfs-storage</span> \
+  <span class="flag">--set</span> storageClass.defaultClass=<span class="val">true</span>
+
+<span class="comment"># Test PVC</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: test-pvc, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+EOF
+<span class="cmd">oc</span> get pvc test-pvc`,
+    code_odf:`<span class="comment"># ODF StorageClasses are created automatically — just verify</span>
+<span class="cmd">oc</span> get storageclass
+
+<span class="comment"># Set ceph-rbd as default StorageClass</span>
+<span class="cmd">oc</span> patch storageclass ocs-storagecluster-ceph-rbd \
+  <span class="flag">-p</span> <span class="val">'{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'</span>
+
+<span class="comment"># Test RWO PVC (for Db2)</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: test-rwo, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ocs-storagecluster-ceph-rbd
+  resources: {requests: {storage: 5Gi}}
+EOF
+
+<span class="comment"># Test RWX PVC (for MAS / MongoDB)</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: test-rwx, namespace: default}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ocs-storagecluster-cephfs
+  resources: {requests: {storage: 5Gi}}
+EOF
+<span class="cmd">oc</span> get pvc test-rwo test-rwx`
+  },
+  {
+    color:"#f59e0b", icon:"🔧", title:"Install IBM Common Services", time:"45 min", badge:"IBM",
+    badgeBg:"rgba(245,158,11,0.15)", badgeBorder:"rgba(245,158,11,0.4)",
+    desc:"IBM Common Services provides foundational capabilities shared across IBM Cloud Paks: identity management, certificate management, and licensing.",
+    what:["Add IBM Operator Catalog to OpenShift","Create ibm-common-services namespace","Install IBM Common Services operator via Subscription","Configure CommonService CR with sizing","Wait for all common services pods to be Running","Verify IAM and License Service pods are healthy"],
+    checks:["oc get pods -n ibm-common-services — all Running","CommonService CR phase: Succeeded","IBM CloudPak console URL accessible","License Service is running"],
+    code:`<span class="comment"># Add IBM Operator Catalog</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1alpha1
+kind: CatalogSource
+metadata:
+  name: ibm-operator-catalog
+  namespace: openshift-marketplace
+spec:
+  displayName: IBM Operator Catalog
+  image: icr.io/cpopen/ibm-operator-catalog:latest
+  publisher: IBM
+  sourceType: grpc
+  updateStrategy:
+    registryPoll: {interval: 45m}
+EOF
+
+<span class="cmd">oc</span> new-project ibm-common-services
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: ibm-common-service-operator
+  namespace: ibm-common-services
+spec:
+  channel: v3
+  name: ibm-common-service-operator
+  source: ibm-operator-catalog
+  sourceNamespace: openshift-marketplace
+EOF
+
+<span class="comment"># Watch pods come up (~20-30 min)</span>
+<span class="cmd">oc</span> get pods <span class="flag">-n</span> ibm-common-services <span class="flag">-w</span>`
+  },
+  {
+    color:"#84cc16", icon:"🍃", title:"Install MongoDB", time:"30 min", badge:"Database",
+    badgeBg:"rgba(132,204,22,0.15)", badgeBorder:"rgba(132,204,22,0.4)",
+    desc:"MAS Core uses MongoDB as its primary metadata store. Deploy a 3-member replica set via the MongoDB Community Operator for high availability.",
+    what:["Install MongoDB Community Operator CRDs + RBAC","Deploy operator manager in mongodbcommunity-operator namespace","Create admin password Secret","Apply MongoDBCommunity CR: 3 members, SCRAM auth","NFS: each member PVC on nfs-storage (RWO)","ODF: each member PVC on ocs-storagecluster-ceph-rbd (RWO)"],
+    checks:["3 mongo pods Running in mongodbcommunity-operator","MongoDBCommunity CR phase: Running","Replica set: 1 PRIMARY + 2 SECONDARY","Can connect with admin credentials"],
+    code:`<span class="comment"># Install MongoDB Community Operator</span>
+<span class="cmd">oc</span> new-project mongodbcommunity-operator
+<span class="cmd">oc</span> apply <span class="flag">-k</span> https://github.com/mongodb/mongodb-kubernetes-operator/config/crd?ref=v0.9.0
+<span class="cmd">oc</span> apply <span class="flag">-k</span> https://github.com/mongodb/mongodb-kubernetes-operator/config/rbac?ref=v0.9.0
+<span class="cmd">oc</span> apply <span class="flag">-k</span> https://github.com/mongodb/mongodb-kubernetes-operator/config/manager?ref=v0.9.0
+
+<span class="comment"># Create password secret</span>
+<span class="cmd">oc</span> create secret generic mongo-admin-secret \
+  <span class="flag">--from-literal</span>=password=<span class="val">'S3cur3P@ssw0rd!'</span> \
+  <span class="flag">-n</span> mongodbcommunity-operator
+
+<span class="comment"># MongoDBCommunity CR — set storageClassName to match your choice:
+# NFS  → nfs-storage
+# ODF  → ocs-storagecluster-ceph-rbd</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: mongodbcommunity.mongodb.com/v1
+kind: MongoDBCommunity
+metadata:
+  name: mas-mongo-ce
+  namespace: mongodbcommunity-operator
+spec:
+  members: 3
+  type: ReplicaSet
+  version: "6.0.5"
+  security:
+    authentication:
+      modes: ["SCRAM"]
+  users:
+    - name: admin
+      db: admin
+      passwordSecretRef: {name: mongo-admin-secret}
+      roles:
+        - {name: clusterAdmin, db: admin}
+        - {name: userAdminAnyDatabase, db: admin}
+  statefulSet:
+    spec:
+      volumeClaimTemplates:
+        - metadata: {name: data-volume}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: <span class="val">nfs-storage</span>   <span class="comment"># or ocs-storagecluster-ceph-rbd</span>
+            resources:
+              requests: {storage: 50Gi}
+EOF`
+  },
+  {
+    color:"#6366f1", icon:"🗃️", title:"Install Db2", time:"45 min", badge:"Database",
+    badgeBg:"rgba(99,102,241,0.15)", badgeBorder:"rgba(99,102,241,0.4)",
+    desc:"Maximo Manage requires IBM Db2 as its relational database. Deploy the Db2u Universal Operator and provision a Db2uCluster instance.",
+    what:["IBM Operator Catalog must already be installed (step 8)","Create db2u-operator namespace","Install Db2u operator via Subscription","Create Db2uCluster CR — 100 GB data PVC","Accept the Db2 license in the CR spec","NFS: use nfs-storage | ODF: use ocs-storagecluster-ceph-rbd","Note JDBC connection URL for MAS binding in next steps"],
+    checks:["oc get db2ucluster -n db2u-operator — State: Ready","Db2u pod Running (~20 min)","Connect via Db2 CLI inside pod","JDBC: jdbc:db2://&lt;svc&gt;:50000/BLUDB"],
+    code:`<span class="comment"># Install Db2u Operator</span>
+<span class="cmd">oc</span> new-project db2u-operator
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata: {name: db2u-og, namespace: db2u-operator}
+spec:
+  targetNamespaces: [db2u-operator]
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: db2u-operator, namespace: db2u-operator}
+spec:
+  channel: v110509.0
+  name: db2u-operator
+  source: ibm-operator-catalog
+  sourceNamespace: openshift-marketplace
+EOF
+
+<span class="comment"># Db2uCluster CR
+# NFS  → storageClassName: nfs-storage
+# ODF  → storageClassName: ocs-storagecluster-ceph-rbd</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: db2u.databases.ibm.com/v1
+kind: Db2uCluster
+metadata: {name: mas-db2, namespace: db2u-operator}
+spec:
+  size: 1
+  version: "11.5.9.0"
+  license: {accept: true, license: "Community"}
+  storage:
+    - name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: <span class="val">nfs-storage</span>  <span class="comment"># or ocs-storagecluster-ceph-rbd</span>
+        resources: {requests: {storage: 100Gi}}
+    - name: meta
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: <span class="val">nfs-storage</span>
+        resources: {requests: {storage: 10Gi}}
+EOF
+<span class="cmd">oc</span> get db2ucluster <span class="flag">-n</span> db2u-operator <span class="flag">-w</span>`
+  },
+  {
+    color:"#f43f5e", icon:"🚀", title:"Install MAS Core", time:"1–2 hrs", badge:"MAS",
+    badgeBg:"rgba(244,63,94,0.15)", badgeBorder:"rgba(244,63,94,0.4)",
+    desc:"MAS Core is the platform layer — admin dashboard, user management, licensing, and the workspace framework that all MAS apps run on.",
+    what:["Get IBM Entitlement Key from myibm.com → Container Library","Create mas-inst1 namespace","Create IBM entitlement secret in mas-inst1","Add IBM MAS Operator Catalog","Install ibm-mas operator via Subscription","Create Suite CR — sets domain, license, entitlement","Wait for admin URL to be ready (~45–60 min)"],
+    checks:["oc get suite inst1 -n mas-inst1 — Ready","https://admin.apps.ocp.example.com/mas/inst1 loads","MAS admin console login works","Workspace created and Active"],
+    code:`<span class="comment"># Create namespace + entitlement secret</span>
+<span class="cmd">oc</span> new-project mas-inst1
+<span class="cmd">oc</span> create secret docker-registry ibm-entitlement \
+  <span class="flag">--docker-server</span>=cp.icr.io \
+  <span class="flag">--docker-username</span>=cp \
+  <span class="flag">--docker-password</span>=<span class="val">&lt;ENTITLEMENT_KEY&gt;</span> \
+  <span class="flag">-n</span> mas-inst1
+
+<span class="comment"># Install MAS operator</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: ibm-mas, namespace: mas-inst1}
+spec:
+  channel: 8.x
+  name: ibm-mas
+  source: ibm-operator-catalog
+  sourceNamespace: openshift-marketplace
+EOF
+
+<span class="comment"># Create Suite CR</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: core.mas.ibm.com/v1
+kind: Suite
+metadata: {name: inst1, namespace: mas-inst1}
+spec:
+  domain: apps.ocp.example.com
+  license: {accept: true}
+  settings:
+    icr: {cp: ibm-entitlement}
+EOF
+<span class="cmd">oc</span> get suite inst1 <span class="flag">-n</span> mas-inst1 <span class="flag">-w</span>`
+  },
+  {
+    color:"#14b8a6", icon:"🏭", title:"Install Maximo Manage", time:"1.5–2 hrs", badge:"App",
+    badgeBg:"rgba(20,184,166,0.15)", badgeBorder:"rgba(20,184,166,0.4)",
+    desc:"Maximo Manage is the EAM application. It deploys as a MAS application, binds to Db2, and builds a custom app image on first install.",
+    what:["Create Manage workspace in MAS admin console","Create JDBC binding from MAS to Db2 instance","Install ibm-mas-manage operator via Subscription","Create ManageApp CR referencing inst1 workspace","First install triggers a BuildConfig — 60–90 min","Access Manage at manage.apps.ocp.example.com/maximo"],
+    checks:["oc get manageapp -n mas-manage — Ready","ManageApp build pod completes","https://manage.apps.ocp.example.com/maximo loads","Can log in with maxadmin credentials"],
+    code:`<span class="cmd">oc</span> new-project mas-manage
+
+<span class="comment"># Install Manage operator</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata: {name: ibm-mas-manage, namespace: mas-manage}
+spec:
+  channel: 8.x
+  name: ibm-mas-manage
+  source: ibm-operator-catalog
+  sourceNamespace: openshift-marketplace
+EOF
+
+<span class="comment"># Create ManageApp CR</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: apps.mas.ibm.com/v1
+kind: ManageApp
+metadata: {name: inst1, namespace: mas-manage}
+spec:
+  bindings:
+    jdbc: {workspace: inst1, application: manage}
+  settings:
+    deployment: {mode: production, size: medium}
+EOF
+
+<span class="comment"># Watch the build (60-90 min first time)</span>
+<span class="cmd">oc</span> get builds <span class="flag">-n</span> mas-manage <span class="flag">-w</span>`
+  },
+  {
+    color:"#a78bfa", icon:"🔑", title:"Configure LDAP / Active Directory", time:"30–45 min", badge:"Security",
+    badgeBg:"rgba(167,139,250,0.15)", badgeBorder:"rgba(167,139,250,0.4)",
+    desc:"Integrate Active Directory with OpenShift (cluster auth) and MAS (application users). Users log in everywhere with their AD credentials.",
+    what:["Configure OpenShift OAuth: LDAPIdentityProvider","Test oc login with an AD user","Set up LDAP sync CronJob to import AD groups","MAS admin console → User Management → LDAP setup","Map AD groups to MAS roles (viewer, operator, admin)","Maximo Manage: Security → LDAP configuration"],
+    checks:["AD user can log in to OpenShift console","AD user appears in MAS admin console","AD user can log in to Maximo Manage UI","Group sync CronJob runs without errors"],
+    code:`<span class="comment"># Create bind password secret</span>
+<span class="cmd">oc</span> create secret generic ldap-bind-secret \
+  <span class="flag">--from-literal</span>=bindPassword=<span class="val">'ADServicePassword!'</span> \
+  <span class="flag">-n</span> openshift-config
+
+<span class="comment"># Configure OpenShift OAuth for AD</span>
+<span class="cmd">oc</span> apply <span class="flag">-f</span> <span class="val">-</span> &lt;&lt;EOF
+apiVersion: config.openshift.io/v1
+kind: OAuth
+metadata: {name: cluster}
+spec:
+  identityProviders:
+    - name: ActiveDirectory
+      type: LDAP
+      ldap:
+        attributes:
+          id:                [sAMAccountName]
+          email:             [mail]
+          name:              [cn]
+          preferredUsername: [sAMAccountName]
+        bindDN: <span class="val">"CN=svc-ocp,OU=ServiceAccounts,DC=example,DC=com"</span>
+        bindPassword: {name: ldap-bind-secret}
+        insecure: false
+        url: <span class="val">"ldaps://ad.example.com/OU=Users,DC=example,DC=com?sAMAccountName"</span>
+EOF
+
+<span class="comment"># Test AD login</span>
+<span class="cmd">oc</span> login <span class="flag">--server</span>=https://api.ocp.example.com:6443 \
+  <span class="flag">-u</span> aduser <span class="flag">-p</span> <span class="val">ADpassword</span>`
+  },
+  {
+    color:"#22c55e", icon:"✅", title:"Testing & Validation", time:"1–2 hrs", badge:"Final",
+    badgeBg:"rgba(34,197,94,0.15)", badgeBorder:"rgba(34,197,94,0.4)",
+    desc:"Systematically verify every layer. Document all URLs, credentials, and test results before handing over to end users.",
+    what:["Cluster: oc get nodes + oc get co — all green","Storage: PVC in each namespace binds correctly","MongoDB: replica set PRIMARY elected, write test doc","Db2: connect via CLI, SELECT 1 FROM SYSIBM.SYSDUMMY1","MAS Core: admin console loads, workspace Active","Maximo Manage: login, create a test Work Order","LDAP: AD user logs in to all three systems","Full smoke test: create asset → work order → close"],
+    checks:["All 14 steps marked done ✓","No pods in CrashLoopBackOff or Error","OCP console, MAS console, Manage UI all reachable","AD user round-trip login passes everywhere"],
+    code:`<span class="comment"># Full cluster health check</span>
+<span class="cmd">oc</span> get nodes
+<span class="cmd">oc</span> get co
+<span class="cmd">oc</span> get pods <span class="flag">--all-namespaces</span> | grep <span class="flag">-Ev</span> <span class="val">'Running|Completed'</span>
+
+<span class="comment"># Storage health</span>
+<span class="cmd">oc</span> get pvc <span class="flag">--all-namespaces</span> | grep <span class="flag">-v</span> Bound
+
+<span class="comment"># MongoDB replica set</span>
+<span class="cmd">oc</span> exec <span class="flag">-n</span> mongodbcommunity-operator mas-mongo-ce-0 <span class="flag">--</span> \
+  mongo <span class="flag">--eval</span> <span class="val">"rs.status()"</span>
+
+<span class="comment"># Db2 connectivity</span>
+<span class="cmd">oc</span> exec <span class="flag">-n</span> db2u-operator <span class="flag">-it</span> mas-db2-db2u-0 <span class="flag">--</span> \
+  su <span class="flag">-</span> db2inst1 <span class="flag">-c</span> <span class="val">"db2 connect to BLUDB &amp;&amp; db2 'SELECT 1 FROM SYSIBM.SYSDUMMY1'"</span>
+
+<span class="comment"># Summary URLs</span>
+<span class="cmd">echo</span> <span class="val">"OCP Console : https://console.apps.ocp.example.com"</span>
+<span class="cmd">echo</span> <span class="val">"MAS Admin   : https://admin.apps.ocp.example.com/mas/inst1"</span>
+<span class="cmd">echo</span> <span class="val">"Manage      : https://manage.apps.ocp.example.com/maximo"</span>`
+  }
+];
+
+// ─── Render ──────────────────────────────────────────────────
+const timeline = document.getElementById('timeline');
+let doneSet = new Set(JSON.parse(localStorage.getItem('mas-done') || '[]'));
+
+function saveDone(){ localStorage.setItem('mas-done', JSON.stringify([...doneSet])); }
+
+function updateProgress(){
+  const n = doneSet.size;
+  document.getElementById('progressFill').style.width = (n/steps.length*100)+'%';
+  document.getElementById('progressCount').textContent = n+' / '+steps.length+' done';
+}
+
+function copyCode(btn, raw){
+  const text = raw.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+  navigator.clipboard.writeText(text).then(()=>{ btn.textContent='Copied!'; setTimeout(()=>btn.textContent='Copy',1500); });
+}
+
+function buildStorageInner(s, id){
+  const mode = storageMode;
+  const desc = mode==='nfs' ? s.desc_nfs : s.desc_odf;
+  const whatItems = (mode==='nfs' ? s.what_nfs : s.what_odf).map(w=>`<li>${w}</li>`).join('');
+  const checkItems = (mode==='nfs' ? s.checks_nfs : s.checks_odf).map(c=>`<li>${c}</li>`).join('');
+  const codeNfs = s.code_nfs;
+  const codeOdf = s.code_odf;
+  return `
+    <div class="desc-text">${desc}</div>
+    <div class="tab-bar">
+      <button class="tab-btn tab-btn-nfs ${mode==='nfs'?'tab-active-nfs':''}" onclick="event.stopPropagation();switchTab(${id},'nfs')">💾 NFS</button>
+      <button class="tab-btn tab-btn-odf ${mode==='odf'?'tab-active-odf':''}" onclick="event.stopPropagation();switchTab(${id},'odf')">🔷 ODF</button>
+    </div>
+    <div class="tab-panel tab-panel-nfs ${mode==='nfs'?'tab-show':''}">
+      <div class="content-grid">
+        <div class="info-card"><h4>What to do</h4><ul>${(s.what_nfs||[]).map(w=>`<li>${w}</li>`).join('')}</ul></div>
+        <div class="info-card"><h4>Verify / checklist</h4><ul>${(s.checks_nfs||[]).map(c=>`<li>${c}</li>`).join('')}</ul></div>
+      </div>
+      <div class="code-block" id="code-${id}-nfs"><button class="copy-btn" onclick="event.stopPropagation();copyCode(this,document.getElementById('code-${id}-nfs').innerHTML)">Copy</button>${codeNfs}</div>
+    </div>
+    <div class="tab-panel tab-panel-odf ${mode==='odf'?'tab-show':''}">
+      <div class="content-grid">
+        <div class="info-card"><h4>What to do</h4><ul>${(s.what_odf||[]).map(w=>`<li>${w}</li>`).join('')}</ul></div>
+        <div class="info-card"><h4>Verify / checklist</h4><ul>${(s.checks_odf||[]).map(c=>`<li>${c}</li>`).join('')}</ul></div>
+      </div>
+      <div class="code-block" id="code-${id}-odf"><button class="copy-btn" onclick="event.stopPropagation();copyCode(this,document.getElementById('code-${id}-odf').innerHTML)">Copy</button>${codeOdf}</div>
+    </div>
+    <button class="done-btn" onclick="event.stopPropagation();toggleDone(${id})">${doneSet.has(id)?'✓ Completed':'Mark as done'}</button>`;
+}
+
+function switchTab(id, mode){
+  const el = timeline.querySelector(`[data-id="${id}"]`);
+  const nfsPanel = el.querySelector('.tab-panel-nfs');
+  const odfPanel = el.querySelector('.tab-panel-odf');
+  nfsPanel.classList.toggle('tab-show', mode==='nfs');
+  odfPanel.classList.toggle('tab-show', mode==='odf');
+  el.querySelector('.tab-btn-nfs').className='tab-btn tab-btn-nfs'+(mode==='nfs'?' tab-active-nfs':'');
+  el.querySelector('.tab-btn-odf').className='tab-btn tab-btn-odf'+(mode==='odf'?' tab-active-odf':'');
+}
+
+steps.forEach((s, i) => {
+  const id = i;
+  const isDone = doneSet.has(id);
+  const el = document.createElement('div');
+  el.className = 'step' + (isDone?' done':'') + (s.isStorageStep?' storage-step':'');
+  el.dataset.id = id;
+  el.style.setProperty('--accent', s.color);
+
+  const subtitle = s.isStorageStep ? `<div class="step-subtitle" id="sub-${id}">${storageMode==='nfs'?s.subtitle_nfs:s.subtitle_odf}</div>` : '';
+  const swapBadge = s.isStorageStep ? `<span class="storage-swap-badge ${storageMode==='nfs'?'swap-nfs':'swap-odf'}" id="swapbadge-${id}">${storageMode==='nfs'?'NFS':'ODF'}</span>` : '';
+
+  el.innerHTML = `
+    <div class="step-marker" style="background:${s.color}22;border-color:${s.color}44;color:${s.color}" onclick="toggleDone(${id})">
+      ${isDone?'':(i+1)}
+    </div>
+    <div class="step-body">
+      <div class="step-card" onclick="toggleStep(${id})">
+        <div class="step-header">
+          <div class="step-icon">${s.icon}</div>
+          <div class="step-title-wrap">
+            <div class="step-num">Step ${i+1} of ${steps.length}</div>
+            <div class="step-title">${s.title}</div>
+            ${subtitle}
+          </div>
+          <div class="step-meta">
+            ${swapBadge}
+            <span class="badge" style="background:${s.badgeBg};border-color:${s.badgeBorder};color:${s.color}">${s.badge}</span>
+            <span class="time-badge">⏱ ${s.time}</span>
+            <span class="chevron">⌄</span>
+          </div>
+        </div>
+        <div class="step-content">
+          <div class="step-inner" id="inner-${id}">
+            ${s.isStorageStep
+              ? buildStorageInner(s, id)
+              : `<div class="desc-text">${s.desc}</div>
+                 <div class="content-grid">
+                   <div class="info-card"><h4>What to do</h4><ul>${s.what.map(w=>`<li>${w}</li>`).join('')}</ul></div>
+                   <div class="info-card"><h4>Verify / checklist</h4><ul>${s.checks.map(c=>`<li>${c}</li>`).join('')}</ul></div>
+                 </div>
+                 <div class="code-block" id="code-${id}"><button class="copy-btn" onclick="event.stopPropagation();copyCode(this,document.getElementById('code-${id}').innerHTML)">Copy</button>${s.code}</div>
+                 <button class="done-btn" onclick="event.stopPropagation();toggleDone(${id})">${isDone?'✓ Completed':'Mark as done'}</button>`
+            }
+          </div>
+        </div>
+      </div>
+    </div>`;
+  timeline.appendChild(el);
+});
+
+function toggleStep(id){
+  const el = timeline.querySelector(`[data-id="${id}"]`);
+  const wasActive = el.classList.contains('active');
+  timeline.querySelectorAll('.step.active').forEach(e=>e.classList.remove('active'));
+  if(!wasActive) el.classList.add('active');
+}
+
+function toggleDone(id){
+  if(doneSet.has(id)) doneSet.delete(id); else doneSet.add(id);
+  saveDone();
+  const el = timeline.querySelector(`[data-id="${id}"]`);
+  const isDone = doneSet.has(id);
+  el.classList.toggle('done', isDone);
+  el.querySelector('.step-marker').textContent = isDone?'':(id+1);
+  el.querySelectorAll('.done-btn').forEach(b=>b.textContent=isDone?'✓ Completed':'Mark as done');
+  updateProgress();
+}
+
+function refreshStorageStep(el, id){
+  const s = steps[id];
+  const sub = document.getElementById('sub-'+id);
+  if(sub) sub.textContent = storageMode==='nfs'?s.subtitle_nfs:s.subtitle_odf;
+  const sb = document.getElementById('swapbadge-'+id);
+  if(sb){ sb.textContent=storageMode==='nfs'?'NFS':'ODF'; sb.className='storage-swap-badge '+(storageMode==='nfs'?'swap-nfs':'swap-odf'); }
+  const inner = document.getElementById('inner-'+id);
+  if(inner){
+    inner.innerHTML = buildStorageInner(s, id);
+  }
+}
+
+// init
+setStorage(storageMode);
+updateProgress();
+</script>
+</body>
+</html>
